@@ -2,6 +2,13 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import mongoose from 'mongoose';
+import { createServer } from 'node:http';
+import { createAuth } from './auth.js';
+import { roomRoutes } from './rooms.js';
+import { libraryRoutes } from './library.js';
+import { accountRoutes } from './accounts.js';
+import { attachRealtime } from './realtime.js';
+import { fail, handleError } from './http.js';
 
 export function createApp(config) {
   const app = express();
@@ -17,4 +24,19 @@ export function createApp(config) {
       : { success: false, error: { code: 'DATABASE_UNAVAILABLE', message: 'Database unavailable', details: [] } });
   });
   return app;
+}
+
+export function createRuntime(config) {
+  const app = createApp(config);
+  const server = createServer(app);
+  const auth = createAuth(config);
+  const { io, manager } = attachRealtime(server, config, auth);
+  app.use('/api/v1/auth', auth.router);
+  auth.onLogout(manager.revokeSession);
+  app.use('/api/v1/rooms', roomRoutes(auth, manager));
+  app.use('/api/v1', libraryRoutes(config, auth));
+  app.use('/api/v1', accountRoutes(auth, manager));
+  app.use((_req, _res) => fail(404, 'NOT_FOUND', 'Endpoint not found'));
+  app.use(handleError);
+  return { app, server, io, manager };
 }
