@@ -30,3 +30,21 @@ React owns the interface and the local audio element. Express owns authenticatio
 - Private media is accessible only while authorized. Each imported track needs verified licence and attribution.
 - Synchronization uses six Cristian samples, selecting the median offset from the three fastest samples. Correct by seeking above 500 ms or by changing rate above 60 ms. Target under 150 ms on three physical devices requires recorded measurement.
 - Deployment starts with one backend instance. In-memory coordination requires a shared lease and socket adapter before adding replicas.
+
+## Requirement status
+
+| Priority | Requirement | Status |
+| --- | --- | --- |
+| P0 | Register, log in, logout, persistent JWT sessions, server RBAC and Socket.IO authentication | Implemented and integration tested |
+| P0 | Public and private rooms, links and codes, presence, invite-only discovery, settings and moderation | Implemented. Room join, membership, host succession and bans integration tested |
+| P0 | Licensed library search, genre and mood filters, preview, attribution and secure Range streaming | Implemented. Range and private-track authorization integration tested. Reviewed 40-track seed pending |
+| P0 | Global and private audio uploads, metadata extraction, licence validation and Cloudinary | Implemented. Live Cloudinary verification pending account configuration |
+| P0 | Six-sample timing, scheduled playback, versioned commands, server timers and restart recovery | Implemented and integration tested |
+| P0 | Drift correction, autoplay, late join, buffering and visibility recovery, host diagnostics | Implemented. Browser flow tested. Three-physical-device run pending |
+| P0 | Queue additions, removal, vote toggles, drag sorting, rollback and vote-to-skip | Implemented. Concurrent additions, stale reorder and simultaneous skip votes integration tested |
+| P0 | Responsive discovery, authentication, library, room and admin screens | Implemented, with Chrome smoke verification at desktop and 360 px widths |
+| P1 | Guest invitations, public discovery and recently joined rooms | Implemented. Late guest join verified in Chrome |
+| P1 | Chat, typing, reactions, mute, seven-day chat TTL | Implemented. Chat and reactions verified in integration tests |
+| P1 | Listening history, room history, recent listening, deduplicated listening minutes and top tracks | Implemented |
+| P1 | Next-track preloading | Implemented with a secondary audio element and scoped ticket |
+| P2 | Frequency-domain visualizer and automatic vibe recommendations | Deferred while physical-device and live-media verification are pending |
