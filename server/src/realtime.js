@@ -119,8 +119,9 @@ export function attachRealtime(server, config, auth) {
         return manager.publish(room);
       }));
     }
-    on('skip:vote', empty, inRoom(async (room, user) => {
+    on('skip:vote', z.object({ playId: id }), inRoom(async (room, user, { playId }) => {
       if (!room.playback.trackId) fail(409, 'NO_TRACK', 'There is no song to skip');
+      if (!same(room.playback.playId, playId)) fail(409, 'STALE_PLAYBACK', 'The room has moved to another track');
       if (room.skipVotes.some((voter) => same(voter, user._id))) room.skipVotes.pull(user._id);
       else room.skipVotes.push(user._id);
       await manager.checkSkip(room);

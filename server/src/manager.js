@@ -183,6 +183,14 @@ export function createRoomManager(io) {
           pending.delete(userId);
           if (!pending.size) reconnecting.delete(roomCode);
           current.skipVotes = current.skipVotes.filter((voter) => !same(voter, userId));
+          if (same(current.hostId, userId)) {
+            const successor = hostSuccessor(current.members.filter((member) => online(roomCode).has(String(member.userId))));
+            if (successor) {
+              findMember(current, userId).role = 'DJ';
+              successor.role = 'HOST';
+              current.hostId = successor.userId;
+            }
+          }
           if (!active(roomCode).size) current.emptySince ||= new Date(Date.now() - RECONNECT_MS);
           await checkSkip(current);
           await publish(current, 'member:left');

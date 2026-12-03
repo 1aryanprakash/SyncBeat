@@ -176,7 +176,7 @@ export function libraryRoutes(config, auth) {
       subject: trackId, audience: streamAudience, expiresIn: ttl, algorithm: 'HS256',
     });
     res.set('Cache-Control', 'no-store');
-    ok(res, { path: '/tracks/' + trackId + '/stream?ticket=' + encodeURIComponent(ticket), expiresAt: Date.now() + ttl * 1000 });
+    ok(res, { path: '/tracks/' + trackId + '/stream?ticket=' + encodeURIComponent(ticket), expiresInMs: ttl * 1000 });
   });
   router.post('/admin/tracks', auth.requireAuth, requireAdmin, upload, async (req, res) => {
     ok(res, await saveUpload(config, req.body, req.files, req.user._id), 201);
