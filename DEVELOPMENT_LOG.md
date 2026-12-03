@@ -22,4 +22,4 @@ Added the unit and multi-client integration suites, API reference, Postman colle
 
 ## Phase 8
 
-Prepared the README, Render and Vercel configuration and three-device test checklist. A separate 60-second Chrome run measured maxima of 56 ms on the host and 11 ms on a guest with a five-minute clock offset. Both contexts ran on the same machine. Deployment, Cloudinary verification, verified catalogue import and physical-device testing remain pending.
+Prepared the README, Render and Vercel configuration and three-device test checklist, commit `93ae190`. Verified push to origin/main. A separate 60-second Chrome run measured maxima of 56 ms on the host and 11 ms on a guest with a five-minute clock offset. Both contexts ran on the same machine. Deployment, Cloudinary verification, verified catalogue import and physical-device testing remain pending.
