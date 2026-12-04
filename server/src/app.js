@@ -23,6 +23,12 @@ export function createApp(config) {
       ? { success: true, data: { database: 'connected' }, message: 'Success' }
       : { success: false, error: { code: 'DATABASE_UNAVAILABLE', message: 'Database unavailable', details: [] } });
   });
+  app.use('/api/v1', (_req, _res, next) => {
+    if (mongoose.connection.readyState !== 1) {
+      fail(503, 'DATABASE_UNAVAILABLE', 'Database unavailable. Please try again shortly.');
+    }
+    next();
+  });
   return app;
 }
 

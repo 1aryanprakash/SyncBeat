@@ -27,17 +27,23 @@ api.interceptors.request.use((request) => {
   return request;
 });
 api.interceptors.response.use((response) => response.data.data, (error) => {
-  if (error.response?.data?.error?.code === 'UNAUTHENTICATED' && useSession.getState().token) useSession.getState().clear();
+  const current = useSession.getState();
+  if (error.response?.data?.error?.code === 'UNAUTHENTICATED' &&
+      current.token && error.config?.headers?.get('Authorization') === 'Bearer ' + current.token) {
+    current.clear();
+  }
   return Promise.reject(new Error(error.response?.data?.error?.message || error.message || 'Connection failed'));
 });
 
 export async function restoreSession(signal) {
-  if (!useSession.getState().token) return;
+  const sessionToken = useSession.getState().token;
+  if (!sessionToken) return;
+  const stillCurrent = () => !signal?.aborted && useSession.getState().token === sessionToken;
   try {
     const user = await api.get('/auth/me', { signal });
-    useSession.setState({ user, checking: false });
+    if (stillCurrent()) useSession.setState({ user, checking: false });
   } catch {
-    if (!signal?.aborted) useSession.setState({ checking: false });
+    if (stillCurrent()) useSession.setState({ checking: false });
   }
 }
 

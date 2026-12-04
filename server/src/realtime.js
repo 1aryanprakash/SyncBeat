@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { errorPayload, code, fail, id } from './http.js';
 import { socketAuthError } from './auth.js';
 import { Message } from './models/index.js';
-import { assertHost, assertMember, isDJ, same } from './rooms.js';
+import { assertHost, assertMember, isDJ, roomSerializer, same } from './rooms.js';
 import { createRoomManager } from './manager.js';
 import { applyPlayback } from './playback.js';
 import { updateQueue } from './queue.js';
@@ -24,6 +24,7 @@ export function attachRealtime(server, config, auth) {
     maxHttpBufferSize: 16_384,
   });
   const manager = createRoomManager(io);
+  const changeRoom = roomSerializer();
   io.use(async (socket, next) => {
     try {
       const token = z.string().max(2048).parse(socket.handshake.auth.token);
@@ -78,6 +79,7 @@ export function attachRealtime(server, config, auth) {
         const { roomCode, user } = socket.data;
         if (!roomCode) fail(403, 'ROOM_REQUIRED', 'Join a room first');
         return manager.mutate(roomCode, async (room) => {
+          if (!socket.connected || socket.data.roomCode !== roomCode) fail(403, 'ROOM_REQUIRED', 'Join a room first');
           const member = assertMember(room, user._id);
           return operation(room, user, input, member);
         });
@@ -88,7 +90,7 @@ export function attachRealtime(server, config, auth) {
       socket.emit('time:pong', data);
       return data;
     }, 40, 10_000, false);
-    on('room:join', z.object({ code }), async ({ code: roomCode }) => {
+    on('room:join', z.object({ code }), ({ code: roomCode }) => changeRoom(socket.id, async () => {
       if (socket.data.roomCode && socket.data.roomCode !== roomCode) await manager.detach(socket);
       return manager.mutate(roomCode, async (room) => {
         const data = await manager.join(room, socket.data.user, socket);
@@ -96,8 +98,8 @@ export function attachRealtime(server, config, auth) {
           .sort({ at: -1 }).limit(50).populate('userId', 'name avatar').lean();
         return { ...data, messages: recent.reverse() };
       });
-    }, 12);
-    on('room:leave', empty, inRoom((room, user) => manager.leave(room, user._id)));
+    }), 12);
+    on('room:leave', empty, (input) => changeRoom(socket.id, () => inRoom((room, user) => manager.leave(room, user._id))(input)));
     on('room:close', empty, inRoom(async (room, user) => {
       assertHost(room, user._id);
       await manager.close(room);

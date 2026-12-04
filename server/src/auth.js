@@ -3,8 +3,9 @@ import { rateLimit } from 'express-rate-limit';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
+import mongoose from 'mongoose';
 import { User, Session } from './models/index.js';
-import { fail, ok, errorPayload } from './http.js';
+import { fail, ok, errorPayload, id } from './http.js';
 
 const email = z.email().trim().toLowerCase();
 const password = z.string().min(8).max(72).refine((value) => Buffer.byteLength(value) <= 72, 'Use a password of at most 72 bytes');
@@ -41,6 +42,10 @@ export function createAuth(config) {
   }
 
   async function authenticateSession(sessionId, userId) {
+    if (!id.safeParse(sessionId).success || !id.safeParse(userId).success) {
+      fail(401, 'UNAUTHENTICATED', 'Please sign in again');
+    }
+    if (mongoose.connection.readyState !== 1) fail(503, 'DATABASE_UNAVAILABLE', 'Database unavailable. Please try again shortly.');
     const session = await Session.findOne({ _id: sessionId, userId, expiresAt: { $gt: new Date() } }).lean();
     const user = session && await User.findById(session.userId).lean();
     if (!user || user.disabled) fail(401, 'UNAUTHENTICATED', 'Please sign in again');
