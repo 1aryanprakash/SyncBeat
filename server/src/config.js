@@ -1,9 +1,13 @@
-import 'dotenv/config';
+import { config as loadEnv } from 'dotenv';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+
+loadEnv({ path: fileURLToPath(new URL('../.env', import.meta.url)), quiet: true });
 
 const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(5000),
   MONGO_URI: z.string().regex(/^mongodb(\+srv)?:\/\//),
+  MONGO_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(15000),
   JWT_SECRET: z.string().min(32),
   JWT_EXPIRES_IN: z.string().regex(/^\d+[smhd]$/).default('1d'),
   CLIENT_URL: z.string().default('http://localhost:5173'),
