@@ -1,15 +1,27 @@
 {
   "name": "syncbeat",
   "private": true,
-  "workspaces": ["client", "server"],
-  "engines": { "node": ">=22.12.0 <25" },
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "engines": {
+    "node": ">=22.12.0 <25"
+  },
+  "overrides": {
+    "ws": "^8.23.0"
+  },
   "scripts": {
     "dev": "concurrently -k -n server,client \"npm run dev -w server\" \"npm run dev -w client\"",
     "build": "npm run build -w client",
     "start": "npm start -w server",
     "test": "npm test -w server",
+    "test:browser": "node scripts/qa/browser.mjs",
     "seed": "npm run seed -w server",
     "admin": "npm run admin -w server"
   },
-  "devDependencies": { "concurrently": "^9.2.0" }
+  "devDependencies": {
+    "concurrently": "^9.2.0",
+    "playwright-core": "^1.65.2"
+  }
 }

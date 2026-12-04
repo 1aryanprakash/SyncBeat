@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import mongoose from 'mongoose';
+import jwt from 'jsonwebtoken';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import request from 'supertest';
 import { io as client } from 'socket.io-client';
 import { createRuntime } from '../src/app.js';
 import { readConfig } from '../src/config.js';
 import { Room, Track, User, RoomHistory } from '../src/models/index.js';
+import { originalWave } from '../test-support/audio.js';
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const password = 'integration-password';
@@ -59,13 +61,45 @@ test('persistent auth, private media and multi-client synchronized room flow', {
   };
 
   assert.equal((await api.get(route('/health'))).status, 200);
+  const corsAllowed = await api.options(route('/tracks'))
+    .set('Origin', 'http://localhost:5173').set('Access-Control-Request-Method', 'GET').expect(204);
+  assert.equal(corsAllowed.headers['access-control-allow-origin'], 'http://localhost:5173');
+  const corsDenied = await api.get(route('/health')).set('Origin', 'https://untrusted.example.test').expect(200);
+  assert.equal(corsDenied.headers['access-control-allow-origin'], undefined);
   const [host, dj, listener] = await Promise.all(['Host', 'DJ', 'Listener'].map(makeUser));
+  await api.post(route('/auth/register')).send({ name: 'Duplicate', email: 'HOST@example.test', password }).expect(409);
   await api.get(route('/auth/me')).set('Authorization', bearer(listener)).expect(200);
   await api.get(route('/auth/me')).set('Authorization', bearer({ token: 'bad' })).expect(401);
+  const expired = jwt.sign({}, config.JWT_SECRET, {
+    issuer: 'syncbeat', audience: 'syncbeat-session', subject: host.user._id,
+    jwtid: jwt.decode(host.token).jti, expiresIn: -1,
+  });
+  await api.get(route('/auth/me')).set('Authorization', bearer({ token: expired })).expect(401);
   await api.post(route('/auth/login')).send({ email: 'host@example.test', password: 'wrong-password' }).expect(401);
   await api.post(route('/auth/login')).send({ email: 'host@example.test', password }).expect(200);
   assert.notEqual((await User.findById(host.user._id).select('+passwordHash')).passwordHash, password);
   await api.get(route('/admin/stats')).set('Authorization', bearer(host)).expect(403);
+  await api.get(route('/tracks')).expect(401);
+  await api.get(route('/tracks/invalid/ticket')).set('Authorization', bearer(host)).expect(400);
+  await api.get(route('/tracks/' + new mongoose.Types.ObjectId() + '/ticket')).set('Authorization', bearer(host)).expect(404);
+  await User.updateOne({ _id: host.user._id }, { role: 'ADMIN' });
+  await api.get(route('/admin/stats')).set('Authorization', bearer(host)).expect(200);
+  await api.post(route('/admin/tracks')).set('Authorization', bearer(listener)).expect(403);
+  const audio = (buffer) => ({ buffer, options: { filename: 'sample.wav', contentType: 'audio/wav' } });
+  const uploadTrack = (file) => api.post(route('/admin/tracks'))
+    .set('Authorization', bearer(host))
+    .field('title', 'Upload QA').field('artist', 'Test').field('genre', 'Test')
+    .field('source', 'OWN').field('licence', 'CC0 1.0').field('attribution', 'Original fixture')
+    .attach('audio', file.buffer, file.options);
+  const invalidAudio = await uploadTrack(audio(Buffer.from('invalid audio'))).expect(415);
+  assert.equal(invalidAudio.body.error.code, 'INVALID_AUDIO');
+  const invalidCover = await uploadTrack(audio(originalWave()))
+    .attach('cover', Buffer.from('not a cover'), { filename: 'cover.png', contentType: 'image/png' }).expect(415);
+  assert.equal(invalidCover.body.error.code, 'INVALID_COVER');
+  await uploadTrack(audio(Buffer.alloc(25 * 1024 * 1024 + 1))).expect(413);
+  const unconfigured = await uploadTrack(audio(originalWave())).expect(503);
+  assert.equal(unconfigured.body.error.code, 'MEDIA_UNCONFIGURED');
+  assert.equal(await Track.countDocuments({ title: 'Upload QA' }), 0);
 
   const { body } = await api.post(route('/rooms')).set('Authorization', bearer(host)).send({ name: 'Private studio', visibility: 'PRIVATE' }).expect(201);
   const code = body.data.code;
@@ -79,6 +113,9 @@ test('persistent auth, private media and multi-client synchronized room flow', {
     { ...base, title: 'First' }, { ...base, title: 'Second', durationMs: 10000 },
     { ...base, title: 'Private', roomId: room._id },
   ]);
+  const library = await api.get(route('/tracks?search=First&genre=Test')).set('Authorization', bearer(listener)).expect(200);
+  assert.deepEqual(library.body.data.items.map(({ title }) => title), ['First']);
+  assert.equal(library.body.data.items[0].audioUrl, undefined);
   const recovered = await Room.create({
     code: 'RECOVERY', name: 'Recovered room', hostId: host.user._id,
     members: [{ userId: host.user._id, role: 'HOST' }],
@@ -157,6 +194,7 @@ test('persistent auth, private media and multi-client synchronized room flow', {
   assert.equal(await RoomHistory.countDocuments({ roomId: room._id }), 2);
 
   const chatBroadcast = once(c, 'chat:message');
+  assert.equal((await call(b, 'chat:message', { text: '  ' })).error.code, 'VALIDATION_ERROR');
   assert.equal((await call(b, 'chat:message', { text: 'hell yes' })).success, true);
   assert.equal((await chatBroadcast)[0].text, 'hell yes');
   const reaction = once(a, 'reaction');
@@ -182,4 +220,30 @@ test('persistent auth, private media and multi-client synchronized room flow', {
   await api.post(route('/auth/logout')).set('Authorization', bearer(dj)).expect(200);
   await api.get(route(ticketPath)).expect(401);
   await api.get(route('/auth/me')).set('Authorization', bearer(dj)).expect(401);
+
+  const destinations = await Promise.all(['One', 'Two'].map(async (name) => {
+    const response = await api.post(route('/rooms')).set('Authorization', bearer(host)).send({ name }).expect(201);
+    return response.body.data.code;
+  }));
+  const switched = await Promise.all(destinations.map((destination) => call(a, 'room:join', { code: destination })));
+  assert.ok(switched.every((result) => result.success));
+  const connection = io.sockets.sockets.get(a.id);
+  assert.equal(destinations.filter((destination) => connection.rooms.has(destination)).length, 1);
+  assert.ok(connection.rooms.has(connection.data.roomCode));
+
+  const emptyRoom = await Room.create({ code: 'EMPTYSNS', name: 'Expired empty room', emptySince: new Date(Date.now() - 660000) });
+  await manager.schedule(emptyRoom);
+  for (let attempt = 0; attempt < 20; attempt++) {
+    if ((await Room.findById(emptyRoom._id)).status === 'CLOSED') break;
+    await delay(25);
+  }
+  assert.equal((await Room.findById(emptyRoom._id)).status, 'CLOSED');
+
+  let limited;
+  for (let attempt = 0; attempt < 41; attempt++) {
+    limited = await api.get(route('/auth/me'));
+    if (limited.status === 429) break;
+  }
+  assert.equal(limited?.status, 429);
+  assert.equal(limited.body.error.code, 'RATE_LIMITED');
 });
