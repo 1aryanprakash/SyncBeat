@@ -8,17 +8,25 @@ const licences = ['CC0 1.0', 'CC BY 3.0', 'CC BY 4.0', 'CC BY-SA 3.0', 'CC BY-SA
 
 export function Upload({ path, onSaved }) {
   const [pending, setPending] = useState(false);
+  const [progress, setProgress] = useState(null);
   const [error, setError] = useState('');
   const [source, setSource] = useState('OWN');
   async function submit(event) {
     event.preventDefault();
+    if (pending) return;
     const form = event.currentTarget;
     const input = new FormData(form);
-    for (const [key, value] of input) if (value === '' || value instanceof File && !value.size) input.delete(key);
-    setPending(true);
+    for (const [key, value] of [...input]) if (value === '' || value instanceof File && !value.size) input.delete(key);
     setError('');
+    if (!input.get('audio')) return setError('Choose a non-empty audio file.');
+    if (input.get('audio').size > 25 * 1024 * 1024) return setError('Audio must be 25 MB or smaller.');
+    if (input.get('cover')?.size > 5 * 1024 * 1024) return setError('Cover artwork must be 5 MB or smaller.');
+    setPending(true);
+    setProgress(null);
     try {
-      await api.post(path, input);
+      await api.post(path, input, { onUploadProgress: ({ progress: sent }) => {
+        if (Number.isFinite(sent)) setProgress(Math.min(100, Math.round(sent * 100)));
+      } });
       form.reset();
       setSource('OWN');
       toast.success('Track added to the library');
@@ -40,6 +48,10 @@ export function Upload({ path, onSaved }) {
     <label>Licence URL<input name="licenceUrl" type="url" required={source !== 'OWN'} /></label>
     <label>Attribution<input name="attribution" minLength="3" maxLength="500" required /></label>
     {error && <p className="error" role="alert">{error}</p>}
+    {pending && <div className="upload-progress">
+      <progress max="100" value={progress ?? undefined} aria-label="File upload progress" />
+      <p role="status">{progress === 100 ? 'Saving track to the library…' : 'Uploading files…'}</p>
+    </div>}
     <button className="button primary" disabled={pending}><UploadCloud size={18} /> {pending ? 'Uploading…' : 'Upload track'}</button>
   </form>;
 }
