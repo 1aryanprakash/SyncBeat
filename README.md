@@ -13,6 +13,10 @@ SyncBeat is a MERN music room app with an authenticated music library, shared qu
 
 `npm run build` builds the frontend. `npm start` runs the backend. `npm test` runs unit tests and a multi-client integration test with a temporary real MongoDB database. On the first run, the test helper may download MongoDB. Set `TEST_MONGO_URI` to run against an existing disposable test server. The integration test creates and drops a uniquely named database.
 
+If the API reports that MongoDB is unreachable, open `server/.env` and check that `MONGO_URI` points to the intended instance. For Atlas, confirm that the machine's current public IP is allowed and the database user can reach the cluster. For local MongoDB, confirm the service is running at the configured host and port. After startup, `http://localhost:5000/api/v1/health` should return HTTP 200. If port 5000 is already serving SyncBeat, use that running backend.
+
+For browser QA, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to an installed Chrome or Chromium executable, then run `npm run test:browser` from the repository root. Run live Atlas and Cloudinary checks as described in [TESTING_REPORT.md](TESTING_REPORT.md).
+
 ## Accounts and room roles
 
 Create separate test accounts through the registration page using passwords you choose. Host is assigned when creating a room. A host can promote a listener to DJ in the Members panel. Use `npm run admin -- email@example.com` to promote an already registered account on your database. Integration credentials are ephemeral fixtures generated inside the test run.
@@ -49,6 +53,7 @@ Components use React, Vite, Tailwind CSS, React Router, Axios, Zustand, Lucide, 
 | Setting | Purpose |
 | --- | --- |
 | `MONGO_URI` | Required MongoDB connection string |
+| `MONGO_CONNECT_TIMEOUT_MS` | Time allowed for initial MongoDB connection, defaults to 15000 |
 | `JWT_SECRET` | Required signing secret of at least 32 characters |
 | `JWT_EXPIRES_IN` | JWT session lifetime, defaults to 1d |
 | `PORT` | Server port, defaults to 5000 |
@@ -74,7 +79,7 @@ Verify the health endpoint, open an invitation deep link, and run the checks in 
 - The repository starts with an empty music catalogue until a reviewed manifest is imported or licensed media is uploaded.
 - Room mutation ordering, presence and timers assume one backend instance. Deployment restarts can interrupt connections while clients reconnect.
 - The on-screen drift is a comparison of the media timeline to server time. It excludes acoustic output latency specific to the device and its speakers or headphones.
-- Live deployment, Cloudinary account verification and the three-physical-device test require the corresponding accounts, credentials and devices.
+- Live Cloudinary upload and playback were verified with a temporary MongoDB instance. Current Atlas connectivity status, remaining deployment verification, and device testing are recorded in [TESTING_REPORT.md](TESTING_REPORT.md).
 - The optional recommendation engine and frequency-bar visualizer are outside the current implementation.
 
 See [API.md](API.md), [SPEC.md](SPEC.md), and [VIVA.md](VIVA.md).
